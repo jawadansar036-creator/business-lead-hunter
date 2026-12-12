@@ -19,6 +19,7 @@ type SearchSummary = {
   prospects_with_contact_details: number;
   prospects_missing_contact_details: number;
   search_location?: string;
+  resolved_location?: string;
 };
 
 type LeadView = "all" | "prospects" | "candidates" | "websites";
@@ -185,32 +186,52 @@ export default function Home() {
       }
 
       // Prepare clean Excel export columns.
-      const exportRows = rows.map((lead) => ({
-        Business: lead.business_name || lead.name || "",
-        Category: lead.business_type || businessType,
-        Location: lead.location || lead.search_location || "",
-        Phone: lead.phone || "",
-        Email: lead.email || "",
-        Website: lead.website || "",
-        Website_Status: lead.website_status || "not_checked",
-        Website_Verification:
-          lead.website_verification_status || "",
-        Website_Candidates: Array.isArray(lead.candidate_websites)
-          ? lead.candidate_websites
-              .map((item: any) => item.url)
-              .filter(Boolean)
-              .join(" | ")
-          : "",
-        Contact_Status: lead.contact_status || "missing",
-        Contact_Source: lead.contact_source || "",
-        Discovery_Source: Array.isArray(lead.sources)
-          ? lead.sources.join(", ")
-          : lead.source || "",
-        Potential_Website_Prospect: Boolean(
-          lead.is_potential_website_prospect
-        ),
-        Research_Status: lead.research_status || "",
-      }));
+      const exportRows = rows.map((lead) => {
+        const allPhones = [
+          lead.phone,
+          ...(Array.isArray(lead.additional_phones) ? lead.additional_phones : []),
+        ].filter(Boolean);
+        const allEmails = [
+          lead.email,
+          ...(Array.isArray(lead.additional_emails) ? lead.additional_emails : []),
+        ].filter(Boolean);
+        const socialLinks =
+          lead.social_links && typeof lead.social_links === "object"
+            ? Object.entries(lead.social_links)
+                .map(([platform, url]) => `${platform}: ${url}`)
+                .join(" | ")
+            : "";
+
+        return {
+          Business: lead.business_name || lead.name || "",
+          Category: lead.business_type || businessType,
+          Location: lead.location || lead.search_location || "",
+          Phone: allPhones.join(" | "),
+          Email: allEmails.join(" | "),
+          WhatsApp: lead.whatsapp || "",
+          Social_Links: socialLinks,
+          Opening_Hours: lead.opening_hours || "",
+          Website: lead.website || "",
+          Website_Status: lead.website_status || "not_checked",
+          Website_Verification:
+            lead.website_verification_status || "",
+          Website_Candidates: Array.isArray(lead.candidate_websites)
+            ? lead.candidate_websites
+                .map((item: any) => item.url)
+                .filter(Boolean)
+                .join(" | ")
+            : "",
+          Contact_Status: lead.contact_status || "missing",
+          Contact_Source: lead.contact_source || "",
+          Discovery_Source: Array.isArray(lead.sources)
+            ? lead.sources.join(", ")
+            : lead.source || "",
+          Potential_Website_Prospect: Boolean(
+            lead.is_potential_website_prospect
+          ),
+          Research_Status: lead.research_status || "",
+        };
+      });
 
       const worksheet = XLSX.utils.json_to_sheet(exportRows);
       const workbook = XLSX.utils.book_new();
@@ -226,8 +247,11 @@ export default function Home() {
         { wch: 28 },
         { wch: 25 },
         { wch: 30 },
-        { wch: 18 },
-        { wch: 28 },
+        { wch: 24 },
+        { wch: 30 },
+        { wch: 24 },
+        { wch: 40 },
+        { wch: 24 },
         { wch: 35 },
         { wch: 20 },
         { wch: 22 },
@@ -268,6 +292,7 @@ export default function Home() {
         prospects_missing_contact_details:
           data.prospects_missing_contact_details ?? 0,
         search_location: data.search_location || location,
+        resolved_location: data.resolved_location || "",
       });
 
       setFileName(downloadName);
@@ -309,6 +334,17 @@ export default function Home() {
             .join(" ")
         : "";
 
+      const extraPhones = Array.isArray(lead.additional_phones)
+        ? lead.additional_phones.join(" ")
+        : "";
+      const extraEmails = Array.isArray(lead.additional_emails)
+        ? lead.additional_emails.join(" ")
+        : "";
+      const socialText =
+        lead.social_links && typeof lead.social_links === "object"
+          ? Object.values(lead.social_links).join(" ")
+          : "";
+
       const searchableText = [
         lead.business_name,
         lead.name,
@@ -316,10 +352,16 @@ export default function Home() {
         lead.location,
         lead.search_location,
         lead.phone,
+        extraPhones,
         lead.email,
+        extraEmails,
+        lead.whatsapp,
+        socialText,
+        lead.opening_hours,
         lead.website,
         lead.website_status,
         lead.contact_status,
+        lead.contact_source,
         lead.source,
         candidateUrls,
       ]
@@ -654,6 +696,12 @@ export default function Home() {
               Research completed:{" "}
               {summary?.researched_leads ?? 0}
             </span>
+
+            {summary?.resolved_location && (
+              <span>
+                Resolved area: {summary.resolved_location}
+              </span>
+            )}
           </div>
 
           {/* FILTERS AND SEARCH */}
@@ -705,6 +753,7 @@ export default function Home() {
                   <th>Location</th>
                   <th>Phone</th>
                   <th>Email</th>
+                  <th>Socials &amp; Hours</th>
                   <th>Website status</th>
                   <th>Website / candidates</th>
                   <th>Contact status</th>
@@ -757,20 +806,100 @@ export default function Home() {
                       </td>
 
                       <td>
-                        {lead.phone ? (
-                          <a href={`tel:${lead.phone}`}>
-                            {lead.phone}
-                          </a>
+                        {lead.phone ||
+                        (Array.isArray(lead.additional_phones) &&
+                          lead.additional_phones.length > 0) ? (
+                          <div className="candidate-links">
+                            {lead.phone && (
+                              <a href={`tel:${lead.phone}`}>
+                                {lead.phone}
+                              </a>
+                            )}
+                            {Array.isArray(lead.additional_phones) &&
+                              lead.additional_phones.map(
+                                (extraPhone: string, pIdx: number) => (
+                                  <a
+                                    key={`${extraPhone}-${pIdx}`}
+                                    href={`tel:${extraPhone}`}
+                                  >
+                                    {extraPhone}
+                                  </a>
+                                )
+                              )}
+                          </div>
                         ) : (
                           "—"
                         )}
                       </td>
 
                       <td>
-                        {lead.email ? (
-                          <a href={`mailto:${lead.email}`}>
-                            {lead.email}
-                          </a>
+                        {lead.email ||
+                        (Array.isArray(lead.additional_emails) &&
+                          lead.additional_emails.length > 0) ? (
+                          <div className="candidate-links">
+                            {lead.email && (
+                              <a href={`mailto:${lead.email}`}>
+                                {lead.email}
+                              </a>
+                            )}
+                            {Array.isArray(lead.additional_emails) &&
+                              lead.additional_emails.map(
+                                (extraEmail: string, eIdx: number) => (
+                                  <a
+                                    key={`${extraEmail}-${eIdx}`}
+                                    href={`mailto:${extraEmail}`}
+                                  >
+                                    {extraEmail}
+                                  </a>
+                                )
+                              )}
+                          </div>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+
+                      <td>
+                        {lead.whatsapp ||
+                        (lead.social_links &&
+                          Object.keys(lead.social_links).length > 0) ||
+                        lead.opening_hours ? (
+                          <div className="candidate-links">
+                            {lead.whatsapp && (
+                              <a
+                                href={
+                                  String(lead.whatsapp).startsWith("http")
+                                    ? lead.whatsapp
+                                    : `https://wa.me/${String(
+                                        lead.whatsapp
+                                      ).replace(/\D/g, "")}`
+                                }
+                                target="_blank"
+                                rel="noopener noreferrer"
+                              >
+                                WhatsApp ↗
+                              </a>
+                            )}
+                            {lead.social_links &&
+                              typeof lead.social_links === "object" &&
+                              Object.entries(lead.social_links)
+                                .filter(([platform]) => platform !== "whatsapp")
+                                .map(([platform, url]) => (
+                                  <a
+                                    key={platform}
+                                    href={String(url)}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                  >
+                                    {platform} ↗
+                                  </a>
+                                ))}
+                            {lead.opening_hours && (
+                              <small className="verification-note">
+                                {lead.opening_hours}
+                              </small>
+                            )}
+                          </div>
                         ) : (
                           "—"
                         )}
@@ -835,9 +964,16 @@ export default function Home() {
                       </td>
 
                       <td>
-                        {String(
-                          lead.contact_status || "missing"
-                        ).replace(/_/g, " ")}
+                        <div>
+                          {String(
+                            lead.contact_status || "missing"
+                          ).replace(/_/g, " ")}
+                        </div>
+                        {lead.contact_source && (
+                          <small className="verification-note">
+                            via {lead.contact_source}
+                          </small>
+                        )}
                       </td>
 
                       <td>
@@ -851,7 +987,7 @@ export default function Home() {
 
                 {filteredLeads.length === 0 && (
                   <tr>
-                    <td colSpan={8} className="empty-results">
+                    <td colSpan={9} className="empty-results">
                       No matching leads found.
                     </td>
                   </tr>

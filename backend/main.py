@@ -62,7 +62,6 @@ async def search_leads(request: LeadSearchRequest):
         result = await generate_business_leads(
             location=request.target_location,
             business_type=request.business_type,
-            radius=10000,
             max_leads=request.maximum_leads,
             enrich=True
         )
